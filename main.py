@@ -75,6 +75,24 @@ def completeness(text):
     return {name: bool(fn(text)) for name, fn in CHECKS}
 
 
+def ratio_matches(text):
+    """The stated ratio must be the flour:liquid amounts, reduced.
+
+    A decorative "(4:5)" that disagrees with the grams/millilitres in the
+    same line would mislead a cook scaling the recipe, so verify the
+    arithmetic instead of trusting the parenthesis: 200g flour to 250ml
+    buttermilk reduces by their gcd (50) to exactly 4:5.
+    """
+    from math import gcd
+
+    stated = re.search(r"(\d+)g flour \((\d+):(\d+)\), (\d+)ml", text)
+    if not stated:
+        return False
+    flour, left, right, liquid = (int(g) for g in stated.groups())
+    step = gcd(flour, liquid)
+    return (flour // step, liquid // step) == (left, right)
+
+
 def main():
     rows = []
     for i, (text, trick, fluency) in enumerate(CANDIDATES, 1):
@@ -104,7 +122,12 @@ def main():
     assert 170 <= len(text) <= 198, len(text)
     assert len(winner[2]) >= 6, winner[2]
     assert all(winner[3].values()), winner[3]
-    print(f"WINNER #{winner[0]} chars={len(text)} specifics={len(winner[2])}")
+    # The trick must survive in the winning line, not just in its score:
+    # whipped white folded in after the rest is what lifts these pancakes.
+    assert "fold whipped white" in text, text
+    assert ratio_matches(text), text
+    print(f"WINNER #{winner[0]} chars={len(text)} specifics={len(winner[2])} "
+          f"ratio_verified={ratio_matches(text)}")
     print(text)
 
     os.makedirs("/output", exist_ok=True)
